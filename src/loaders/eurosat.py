@@ -7,6 +7,8 @@ import torch
 from torch.utils.data import Dataset
 from torchgeo.datasets import EuroSAT
 
+from src.config import Config
+
 # These RGB channel statistics follow the authors' original EuroSAT
 # dataloader (mae/dataloaders/eurosat.py). The repository defines the values,
 # but does not document how they were derived.
@@ -27,15 +29,19 @@ class EuroSATLoader(Dataset):
     ``(image_rgb - MEAN) / STD``, and the integer ``label``.
     """
 
-    def __init__(self, path: str | Path, split: str = "train") -> None:
+    def __init__(
+        self, path: str | Path, split: str = "train",
+        splits_path: str | Path = Config().splits_path,
+    ) -> None:
         path = Path(path).expanduser()
         if split not in {"train", "val"}:
             raise ValueError("Scale-MAE EuroSAT split must be 'train' or 'val'")
-        split_dir = Path(__file__).resolve().parents[1] / "mae" / "splits"
+        split_dir = Path(splits_path)
         split_paths = self._read_scale_mae_splits(split_dir)
         logging.getLogger(type(self).__name__).info(
             "Loading EuroSAT from %s using Scale-MAE split %s",
-            path, split_dir / f"{split}-eurosat.txt",
+            path,
+            split_dir / f"{split}-eurosat.txt",
         )
         self.dataset = EuroSAT(
             root=str(path),

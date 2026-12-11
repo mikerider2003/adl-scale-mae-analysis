@@ -7,6 +7,7 @@ from pathlib import Path
 @dataclass(frozen=True)
 class Config:
     data_path: Path = Path("data")
+    splits_path: Path = Path("src/mae/splits")
     output_path: Path = Path("output")
     checkpoint_path: Path = Path("checkpoints/scalemae-vitlarge-800.pth")
 

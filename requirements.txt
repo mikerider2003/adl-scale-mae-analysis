@@ -1,5 +1,6 @@
 # Core data loading and visualization
 matplotlib
+seaborn
 numpy
 rasterio
 torch
@@ -8,3 +9,5 @@ tqdm
 
 # Scale-MAE model code
 timm
+
+scikit-learn

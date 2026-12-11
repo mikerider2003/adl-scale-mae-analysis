@@ -38,3 +38,8 @@ The `src/mae/` folder contains code from the authors’ [Scale-MAE repository](h
   year={2022}
 }
 ```
+
+## Linear probes
+Run `python main.py probe` to fit separate probes at layers 6/12/18/24 for 64/32/16px detail levels, resized back to 64px. Encoder resolution metadata stays fixed at 1.0; this is synthetic degradation, not physical GSD simulation. Features and predictions, confusion matrices, fitted pipelines, and metrics are saved in `output/linear_probing/`. Training uses a seed-42 stratified tuning subset; the existing validation split is held out for final evaluation. Use `--rebuild-cache` after changing inputs. Only load locally trusted pickle caches.
+
+Log saved probe scores with `python main.py visualize`. Create a Seaborn figure comparing accuracy and macro-F1 by layer and effective resolution with `python main.py visualize`; it saves `output/figures/linear_probing.png`.

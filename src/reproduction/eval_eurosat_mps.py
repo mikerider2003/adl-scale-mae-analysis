@@ -34,8 +34,8 @@ def evaluate_eurosat(
         else "mps" if torch.backends.mps.is_available()
         else "cpu"
     )
-    train = EuroSATLoader(config.data_path, split="train")
-    validation = EuroSATLoader(config.data_path, split="val")
+    train = EuroSATLoader(config.data_path, split="train", splits_path=config.splits_path)
+    validation = EuroSATLoader(config.data_path, split="val", splits_path=config.splits_path)
     classes = train.dataset.classes
     logger.info(
         "EuroSAT splits loaded: %d train, %d validation, %d classes",

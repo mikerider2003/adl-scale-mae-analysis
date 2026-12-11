@@ -15,7 +15,9 @@ def setup_logging() -> logging.Logger:
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
         handlers=[
             logging.StreamHandler(),
-            logging.FileHandler(config.logs_path / "main.log", mode="w", encoding="utf-8"),
+            logging.FileHandler(
+                config.logs_path / "main.log", mode="w", encoding="utf-8"
+            ),
         ],
         force=True,
     )
@@ -29,7 +31,7 @@ def load_data(logger: logging.Logger) -> None:
 
     from src.loaders import EuroSATLoader
 
-    dataset = EuroSATLoader(config.data_path)
+    dataset = EuroSATLoader(config.data_path, splits_path=config.splits_path)
 
     if torch.cuda.is_available():
         device = torch.device("cuda")
@@ -57,17 +59,29 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Scale-MAE project commands")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("load", help="Load and preview a EuroSAT sample")
-    commands.add_parser("visualize", help="Save EuroSAT class sample figures")
-    reproduce = commands.add_parser("reproduce", help="Evaluate the checkpoint on EuroSAT")
+    commands.add_parser("visualize", help="Save class sample and available probing figures")
+    reproduce = commands.add_parser(
+        "reproduce", help="Evaluate the checkpoint on EuroSAT"
+    )
     reproduce.add_argument("--scales", type=int, nargs="+", default=[16, 32, 64])
     reproduce.add_argument("--base-resolution", type=float, default=1.0)
     reproduce.add_argument("--gsd", action="store_true")
     reproduce.add_argument("--batch-size", type=int, default=32)
     reproduce.add_argument("--workers", type=int, default=4)
+    probe = commands.add_parser("probe", help="Train frozen encoder linear probes")
+    probe.add_argument("--scales", type=int, nargs="+", default=[64, 32, 16])
+    probe.add_argument("--layers", type=int, nargs="+", default=[6, 12, 18, 24])
+    probe.add_argument("--batch-size", type=int, default=32)
+    probe.add_argument("--workers", type=int, default=4)
+    probe.add_argument("--rebuild-cache", action="store_true")
     args = parser.parse_args()
 
     logger = setup_logging()
-    if args.command == "visualize":
+    if args.command == "probe":
+        from src.linear_probing.run import run
+
+        run(config, args)
+    elif args.command == "visualize":
         from vis.run import run_visualizations
 
         run_visualizations(config)
