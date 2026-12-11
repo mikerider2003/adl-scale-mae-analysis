@@ -1,0 +1,9 @@
+# Core data loading and visualization
+matplotlib
+numpy
+rasterio
+torch
+torchgeo
+
+# Scale-MAE model code
+timm
