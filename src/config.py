@@ -8,6 +8,7 @@ from pathlib import Path
 class Config:
     data_path: Path = Path("data")
     output_path: Path = Path("output")
+    checkpoint_path: Path = Path("checkpoints/scalemae-vitlarge-800.pth")
 
     @property
     def figures_path(self) -> Path:

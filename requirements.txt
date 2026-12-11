@@ -4,6 +4,7 @@ numpy
 rasterio
 torch
 torchgeo
+tqdm
 
 # Scale-MAE model code
 timm

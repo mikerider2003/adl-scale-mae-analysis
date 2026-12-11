@@ -58,6 +58,12 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("load", help="Load and preview a EuroSAT sample")
     commands.add_parser("visualize", help="Save EuroSAT class sample figures")
+    reproduce = commands.add_parser("reproduce", help="Evaluate the checkpoint on EuroSAT")
+    reproduce.add_argument("--scales", type=int, nargs="+", default=[16, 32, 64])
+    reproduce.add_argument("--base-resolution", type=float, default=1.0)
+    reproduce.add_argument("--gsd", action="store_true")
+    reproduce.add_argument("--batch-size", type=int, default=32)
+    reproduce.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
 
     logger = setup_logging()
@@ -67,6 +73,18 @@ def main() -> None:
         run_visualizations(config)
     elif args.command == "load":
         load_data(logger)
+    elif args.command == "reproduce":
+        from src.reproduction.eval_eurosat_mps import evaluate_eurosat
+
+        evaluate_eurosat(
+            config,
+            logger,
+            args.scales,
+            args.base_resolution,
+            args.gsd,
+            args.batch_size,
+            args.workers,
+        )
 
 
 if __name__ == "__main__":
