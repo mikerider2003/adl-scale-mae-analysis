@@ -3,20 +3,17 @@
 
 # This source code is licensed under the license found in the
 # LICENSE file in the root directory of this source tree.
-# --------------------------------------------------------
 # Position embedding utils
-# --------------------------------------------------------
 
 import numpy as np
 import torch
 
 
-# --------------------------------------------------------
 # 2D sine-cosine position embedding
 # References:
 # Transformer: https://github.com/tensorflow/models/blob/master/official/nlp/transformer/model_utils.py
 # MoCo v3: https://github.com/facebookresearch/moco-v3
-# --------------------------------------------------------
+# Create fixed sine and cosine embeddings for a square patch grid.
 def get_2d_sincos_pos_embed(embed_dim, grid_size, cls_token=False):
     """
     grid_size: int of the grid height and width
@@ -30,11 +27,13 @@ def get_2d_sincos_pos_embed(embed_dim, grid_size, cls_token=False):
 
     grid = grid.reshape([2, 1, grid_size, grid_size])
     pos_embed = get_2d_sincos_pos_embed_from_grid(embed_dim, grid)
+    # Reserve a zero positional embedding for the optional class token.
     if cls_token:
         pos_embed = np.concatenate([np.zeros([1, embed_dim]), pos_embed], axis=0)
     return pos_embed
 
 
+# Scale grid positions by each image resolution before embedding them.
 def get_2d_sincos_pos_embed_with_resolution(
     embed_dim, grid_size, res, cls_token=False, device="cpu"
 ):
@@ -54,12 +53,14 @@ def get_2d_sincos_pos_embed_with_resolution(
     grid = torch.stack(grid, dim=0)  # 2 x h x w
 
     # grid = grid.reshape([2, 1, grid_size, grid_size])
+    # Express each grid in the spatial units specified for its image.
     grid = torch.einsum("chw,n->cnhw", grid, res)  # 2 x n x h x w
     _, n, h, w = grid.shape
     pos_embed = get_2d_sincos_pos_embed_from_grid_torch(
         embed_dim, grid
     )  #  # (nxH*W, D/2)
     pos_embed = pos_embed.reshape(n, h * w, embed_dim)
+    # Reserve a zero positional embedding for the optional class token.
     if cls_token:
         pos_embed = torch.cat(
             [
@@ -73,6 +74,7 @@ def get_2d_sincos_pos_embed_with_resolution(
     return pos_embed
 
 
+# Combine NumPy embeddings for the two spatial axes.
 def get_2d_sincos_pos_embed_from_grid(embed_dim, grid):
     assert embed_dim % 2 == 0
 
@@ -84,6 +86,7 @@ def get_2d_sincos_pos_embed_from_grid(embed_dim, grid):
     return emb
 
 
+# Combine PyTorch embeddings for the two spatial axes.
 def get_2d_sincos_pos_embed_from_grid_torch(embed_dim, grid):
     assert embed_dim % 2 == 0
 
@@ -99,6 +102,7 @@ def get_2d_sincos_pos_embed_from_grid_torch(embed_dim, grid):
     return emb
 
 
+# Encode one-dimensional positions with sine and cosine frequencies.
 def get_1d_sincos_pos_embed_from_grid_torch(embed_dim, pos):
     """
     embed_dim: output dimension for each position
@@ -107,6 +111,7 @@ def get_1d_sincos_pos_embed_from_grid_torch(embed_dim, pos):
     """
     assert embed_dim % 2 == 0
     old_shape = pos
+    # Span the embedding dimensions with progressively lower frequencies.
     omega = torch.arange(embed_dim // 2, dtype=torch.float32, device=pos.device)
     omega /= embed_dim / 2.0
     omega = 1.0 / 10000**omega  # (D/2,)
@@ -121,6 +126,7 @@ def get_1d_sincos_pos_embed_from_grid_torch(embed_dim, pos):
     return emb
 
 
+# Encode NumPy positions with sine and cosine frequencies.
 def get_1d_sincos_pos_embed_from_grid(embed_dim, pos):
     """
     embed_dim: output dimension for each position
@@ -128,6 +134,7 @@ def get_1d_sincos_pos_embed_from_grid(embed_dim, pos):
     out: (M, D)
     """
     assert embed_dim % 2 == 0
+    # Span the embedding dimensions with progressively lower frequencies.
     omega = np.arange(embed_dim // 2, dtype=np.float32)
     omega /= embed_dim / 2.0
     omega = 1.0 / 10000**omega  # (D/2,)
@@ -142,11 +149,10 @@ def get_1d_sincos_pos_embed_from_grid(embed_dim, pos):
     return emb
 
 
-# --------------------------------------------------------
 # Interpolate position embeddings for high-resolution
 # References:
 # DeiT: https://github.com/facebookresearch/deit
-# --------------------------------------------------------
+# Resize saved patch-position embeddings to fit a new model grid.
 def interpolate_pos_embed(model, checkpoint_model):
     if "pos_embed" in checkpoint_model:
         pos_embed_checkpoint = checkpoint_model["pos_embed"]
@@ -169,6 +175,7 @@ def interpolate_pos_embed(model, checkpoint_model):
             pos_tokens = pos_tokens.reshape(
                 -1, orig_size, orig_size, embedding_size
             ).permute(0, 3, 1, 2)
+            # Interpolate spatial positions while retaining the extra token embeddings.
             pos_tokens = torch.nn.functional.interpolate(
                 pos_tokens,
                 size=(new_size, new_size),

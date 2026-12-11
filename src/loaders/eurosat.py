@@ -16,12 +16,14 @@ MEAN = torch.tensor([0.34436897, 0.38029233, 0.40777751]).view(3, 1, 1)
 STD = torch.tensor([0.20368513, 0.13663637, 0.11484352]).view(3, 1, 1)
 
 
+# Match the authors' RGB conversion before applying channel normalization.
 def preprocess_rgb(image: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """Convert reflectance RGB to [0, 1] RGB and normalized model input."""
     image_rgb = torch.floor(image * (254.0 / 2750.0) + 1.5).clamp(0, 255) / 255.0
     return image_rgb, (image_rgb - MEAN) / STD
 
 
+# Wrap TorchGeo image decoding with the authors' sample splits and preprocessing.
 class EuroSATLoader(Dataset):
     """Load EuroSAT RGB samples in converted and normalized forms.
 
@@ -29,8 +31,11 @@ class EuroSATLoader(Dataset):
     ``(image_rgb - MEAN) / STD``, and the integer ``label``.
     """
 
+    # Validate the selected split and load its RGB bands through TorchGeo.
     def __init__(
-        self, path: str | Path, split: str = "train",
+        self,
+        path: str | Path,
+        split: str = "train",
         splits_path: str | Path = Config().splits_path,
     ) -> None:
         path = Path(path).expanduser()
@@ -51,6 +56,7 @@ class EuroSATLoader(Dataset):
         )
         self._apply_custom_split(path, split_paths[split])
 
+    # Read safe, unique split entries and ensure training and validation do not overlap.
     @staticmethod
     def _read_scale_mae_splits(split_dir: Path) -> dict[str, list[Path]]:
         """Read and validate the authors' train and validation files."""
@@ -64,7 +70,9 @@ class EuroSATLoader(Dataset):
             ]
             if not entries or len(entries) != len(set(entries)):
                 raise ValueError(f"Empty or duplicate entries in {split_file}")
-            if any(p.is_absolute() or len(p.parts) != 2 or ".." in p.parts for p in entries):
+            if any(
+                p.is_absolute() or len(p.parts) != 2 or ".." in p.parts for p in entries
+            ):
                 raise ValueError(f"Expected class/image paths in {split_file}")
             split_paths[name] = entries
         if set(split_paths["train"]) & set(split_paths["val"]):
@@ -82,13 +90,16 @@ class EuroSATLoader(Dataset):
                 raise FileNotFoundError(image_path)
             label = self.dataset.class_to_idx[relative_path.parts[0]]
             samples.append((str(image_path), label))
+        # Keep TorchGeo's sample list and label index synchronized with the custom split.
         self.dataset.samples = samples
         self.dataset.imgs = samples
         self.dataset.targets = [label for _, label in samples]
 
+    # Report the number of images in the selected split.
     def __len__(self) -> int:
         return len(self.dataset)
 
+    # Return display RGB, normalized model input, and the class label for one image.
     def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
         sample = self.dataset[index]
         image_rgb, image = preprocess_rgb(sample["image"])

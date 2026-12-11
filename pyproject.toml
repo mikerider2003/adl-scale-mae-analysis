@@ -9,6 +9,7 @@ description = "Scale-MAE reproduction and EuroSAT data utilities"
 requires-python = ">=3.10"
 dependencies = [
     "scikit-learn",
+    "scipy",
     "matplotlib",
     "seaborn",
     "numpy",
@@ -20,6 +21,6 @@ dependencies = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["src", "src.*", "vis", "vis.*"]
+include = ["src", "src.*", "vis", "vis.*", "tables", "tables.*"]
 namespaces = true
 

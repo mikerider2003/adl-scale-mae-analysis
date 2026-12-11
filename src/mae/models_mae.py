@@ -3,11 +3,9 @@
 
 # This source code is licensed under the license found in the
 # LICENSE file in the root directory of this source tree.
-# --------------------------------------------------------
 # References:
 # timm: https://github.com/rwightman/pytorch-image-models/tree/master/timm
 # DeiT: https://github.com/facebookresearch/deit
-# --------------------------------------------------------
 
 from functools import partial
 
@@ -23,9 +21,11 @@ from .utils.pos_embed import (
 )
 
 
+# Convert image patches into tokens without enforcing a fixed image size.
 class PatchEmbedUnSafe(PatchEmbed):
     """Image to Patch Embedding"""
 
+    # Project each patch and arrange the embeddings as a token sequence.
     def forward(self, x):
         B, C, H, W = x.shape
         # Dropped size check in timm
@@ -35,9 +35,11 @@ class PatchEmbedUnSafe(PatchEmbed):
         return x
 
 
+# Combine the scale-aware encoder with image reconstruction heads.
 class MaskedAutoencoderViT(nn.Module):
     """Masked Autoencoder with VisionTransformer backbone"""
 
+    # Create the encoder, decoder, and reconstruction settings.
     def __init__(
         self,
         img_size=224,
@@ -70,8 +72,7 @@ class MaskedAutoencoderViT(nn.Module):
     ):
         super().__init__()
 
-        # --------------------------------------------------------------------------
-        # MAE encoder specifics
+        # Configure scale handling and build the patch encoder.
         assert len(band_config) == 2
         self.use_l1_loss = use_l1_loss
         self.l1_loss_weight = l1_loss_weight
@@ -103,10 +104,8 @@ class MaskedAutoencoderViT(nn.Module):
             ]
         )
         self.norm = norm_layer(embed_dim)
-        # --------------------------------------------------------------------------
 
-        # --------------------------------------------------------------------------
-        # MAE decoder specifics
+        # Project encoded tokens into the reconstruction decoder.
         self.decoder_embed_dim = decoder_embed_dim
         self.decoder_embed = nn.Linear(embed_dim, decoder_embed_dim, bias=True)
 
@@ -122,13 +121,14 @@ class MaskedAutoencoderViT(nn.Module):
             self.pos_emb_projection = nn.Linear(
                 decoder_embed_dim, decoder_embed_dim, bias=True
             )
+        # Upsample decoder features and select shared or separate RGB heads.
         self.fpn = FPNHead(decoder_embed_dim, share_weights=progressive)
         if independent_fcn_head:
             self.fcn_high = FCNHead(decoder_embed_dim, fcn_dim, fcn_layers, 3)
             self.fcn_low = FCNHead(decoder_embed_dim, fcn_dim, fcn_layers, 3)
         else:
             self.fcn = FCNHead(decoder_embed_dim, fcn_dim, fcn_layers, 3)
-        # Depending on the mode of decoding we are using, the decoder architecture is different
+        # Use mask-aware attention blocks when decoding multiple target scales.
         if self.multiscale:
             self.decoder_blocks = nn.ModuleList(
                 [
@@ -158,14 +158,15 @@ class MaskedAutoencoderViT(nn.Module):
 
         self.decoder_norm = norm_layer(decoder_embed_dim)
 
+        # Retain reconstruction-loss options and initialize the model weights.
         self.norm_pix_loss = norm_pix_loss
         self.loss_masking = loss_masking
 
         self.initialize_weights()
 
+    # Initialize positional embeddings, tokens, and trainable layers.
     def initialize_weights(self):
-        # initialization
-        # initialize (and freeze) pos_embed by sin-cos embedding
+        # Fill the fixed encoder positions with sine and cosine embeddings.
         pos_embed = get_2d_sincos_pos_embed(
             self.pos_embed.shape[-1],
             int(self.patch_embed.num_patches**0.5),
@@ -185,6 +186,7 @@ class MaskedAutoencoderViT(nn.Module):
         # initialize nn.Linear and nn.LayerNorm
         self.apply(self._init_weights)
 
+    # Apply the initial weights for linear and normalization layers.
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
             # we use xavier_uniform following official JAX ViT:
@@ -195,6 +197,7 @@ class MaskedAutoencoderViT(nn.Module):
             nn.init.constant_(m.bias, 0)
             nn.init.constant_(m.weight, 1.0)
 
+    # Split each RGB image into flattened, non-overlapping patches.
     def patchify(self, imgs):
         """
         imgs: (N, 3, H, W)
@@ -209,6 +212,7 @@ class MaskedAutoencoderViT(nn.Module):
         x = x.reshape(shape=(imgs.shape[0], h * w, p**2 * 3))
         return x
 
+    # Reassemble flattened RGB patches into square images.
     def unpatchify(self, x):
         """
         x: (N, L, patch_size**2 *3)
@@ -223,6 +227,7 @@ class MaskedAutoencoderViT(nn.Module):
         imgs = x.reshape(shape=(x.shape[0], 3, h * p, h * p))
         return imgs
 
+    # Resize the decoder token grid to the requested spatial size.
     def upsample_decoder(self, x, target_dim):
         """
         x: (N, L, num_patches**2, decoder_embed_dim)
@@ -240,11 +245,13 @@ class MaskedAutoencoderViT(nn.Module):
         padded = x.squeeze(dim=1)
         return padded
 
+    # Round a target resolution to the nearest complete patch size.
     def find_closest_multiple(self, target_resolution):
         n = target_resolution + self.patch_embed.patch_size[0] / 2
         n = n - (n % self.patch_embed.patch_size[0])
         return int(n)
 
+    # Arrange decoder channels as stacked spatial maps for inspection.
     def plot_decoder_vector(self, x):
         B, total_patches, _ = x.shape
         num_patches_per_axis = int(total_patches**0.5)
@@ -269,6 +276,7 @@ class MaskedAutoencoderViT(nn.Module):
 
         return output_raster
 
+    # Select visible patches and remember how to restore their original order.
     def random_masking(self, x, mask_ratio):
         """
         Perform per-sample random masking by per-sample shuffling.
@@ -298,12 +306,14 @@ class MaskedAutoencoderViT(nn.Module):
 
         return x_masked, mask, ids_restore
 
+    # Encode visible image patches using resolution-aware positions.
     def forward_encoder(self, x, mask_ratio=0.0, input_res=None):
         # embed patches
         _, _, h, w = x.shape
         x = self.patch_embed(x)
         input_res = input_res.cpu()
 
+        # Build positional embeddings using the actual patch grid and image resolution.
         num_patches = int(
             (h * w) / (self.patch_embed.patch_size[0] * self.patch_embed.patch_size[1])
         )
@@ -320,7 +330,7 @@ class MaskedAutoencoderViT(nn.Module):
         # add pos embed w/o cls token
         x = x + pos_embed[:, 1:, :]
 
-        # masking: length -> length * mask_ratio
+        # Keep the requested fraction of patch tokens for encoder processing.
         x, mask, ids_restore = self.random_masking(x, mask_ratio)
 
         # append cls token
@@ -333,7 +343,7 @@ class MaskedAutoencoderViT(nn.Module):
             x = blk(x)
         x = self.norm(x)
 
-        # Added back to the mask token in decoder for decoding modes != "demasking"
+        # Prepare matching position information in the decoder embedding space.
         pos_embed_encoder = get_2d_sincos_pos_embed_with_resolution(
             self.decoder_embed_dim,
             int(num_patches**0.5),
@@ -344,6 +354,7 @@ class MaskedAutoencoderViT(nn.Module):
 
         return x, mask, ids_restore, pos_embed_encoder
 
+    # Restore patch positions and reconstruct image content from encoded tokens.
     def forward_decoder(
         self,
         x,
@@ -358,6 +369,7 @@ class MaskedAutoencoderViT(nn.Module):
         n, l, d = pos_embed_encoder.shape
         l_dim = int((l - 1) ** 0.5)
 
+        # Encode the requested reconstruction grid at its target resolution.
         pos_embed = get_2d_sincos_pos_embed_with_resolution(
             x.shape[-1], target_dim, target_res, cls_token=True, device=x.device
         )
@@ -376,6 +388,7 @@ class MaskedAutoencoderViT(nn.Module):
 
         x = x + pos_embed_encoder
 
+        # Select the token subset used by the decoder without mask tokens.
         if not self.use_mask_token:  # drop mask token from encoder
             num_masked = (mask == 0).sum(-1).min().item()
             mask_idx = torch.argsort(mask, dim=-1, descending=True)[:, :num_masked]
@@ -387,6 +400,7 @@ class MaskedAutoencoderViT(nn.Module):
         if self.project_pos_emb:
             pos_emb = self.pos_emb_projection(pos_emb)
         # TODO: Consider adding a projection layer?
+        # Decode spatial tokens after removing the class token.
         ids = None
         x = x[:, 1:, :]
         n, p_2, d = x.shape
@@ -394,7 +408,7 @@ class MaskedAutoencoderViT(nn.Module):
         for blk in self.decoder_blocks:
             x = blk(x)
         x = self.decoder_norm(x)
-        # standard decoder
+        # Restore a spatial feature map and reconstruct both frequency bands.
         x = x.view(n, p, p, d).permute(0, 3, 1, 2).contiguous()  # B X C X H X W
         x = self.fpn(x)  # C2,C3,C4,C5
         if self.independent_fcn_head:
@@ -408,6 +422,7 @@ class MaskedAutoencoderViT(nn.Module):
 
         return x, pos_embed_raw, ids
 
+    # Combine the frequency predictions and return all three patch sequences.
     def split_pred(self, target_dim, pred, mean, var):
         pred_high, pred_low = pred
         pred_all = (
@@ -420,14 +435,16 @@ class MaskedAutoencoderViT(nn.Module):
             )
             + pred_high
         )
+        # Expose high-frequency, low-frequency, and combined predictions as patches.
         out = []
         for x in [pred_high, pred_low, pred_all]:
             out.append(self.patchify(x))
         return out
 
+    # Select a square token crop while optionally preserving the class token.
     @classmethod
     def random_crop(cls, seq, target_size, cls_token=False):
-        # seq:
+        # Temporarily separate the class token from spatial crop selection.
         if cls_token:
             seq, cls_tk = seq[:, 1:], seq[:, :1]
         n, l, _ = seq.shape
@@ -436,6 +453,7 @@ class MaskedAutoencoderViT(nn.Module):
         if dim <= target_size:
             mask = None
         else:
+            # Choose a random square region independently for each image.
             x0 = torch.randint(0, dim - target_size, (n,))  # n
             x1 = x0 + target_size
             y0 = torch.randint(0, dim - target_size, (n,))  # n
@@ -455,10 +473,12 @@ class MaskedAutoencoderViT(nn.Module):
             mask = mask[:, : target_size**2]  # N X L_tgt
             mask, _ = torch.sort(mask, dim=-1)
             seq = cls.subsample(seq, mask)
+        # Restore the class token after selecting the spatial crop.
         if cls_token:
             seq = torch.cat([cls_tk, seq], dim=1)
         return seq, mask
 
+    # Gather the selected token positions separately for each image.
     @staticmethod
     def subsample(seq, mask):
         if mask is None:
@@ -469,16 +489,19 @@ class MaskedAutoencoderViT(nn.Module):
         seq = seq[x_arr, mask]
         return seq
 
+    # Store the fixed decoder output size in patch units.
     def set_fix_decoding_size(self, fixed_output_size):
         if type(fixed_output_size) == list:
             fixed_output_size = fixed_output_size[0]
         assert fixed_output_size % self.patch_size == 0
         self.fixed_output_size = fixed_output_size // self.patch_size
 
+    # Join encoded tokens and target-scale tokens with an attention mask.
     def build_input_sequence(self, x, base_res, base_dim, pos_emb_base):
         p = self.patch_embed.patch_size[0]
         _, l_x, _ = x.shape
         _, length_pos_embed, _ = pos_emb_base.shape
+        # Prepare the first target grid, copying the encoded class token.
         mask_tokens = self.mask_token_decoder.repeat(x.shape[0], length_pos_embed, 1)
         mask_tokens[:, :1] = x[:, :1]  # copy class token
         mask_tokens += pos_emb_base
@@ -491,9 +514,7 @@ class MaskedAutoencoderViT(nn.Module):
             mask = None
         new_x = [x, mask_tokens]  # first decoding has cls token
 
-        # At the start, our array is [x, pos_embed]
-        # We want this to be [x, pos_embed1, pos_embed2, ...]
-        # We also want to return the sizes of each positional embedding (length_pos_embeds)
+        # Track each target grid so attention can separate the decoding scales.
         atten_mask = [
             torch.ones(
                 (l_x + length_pos_embed, l_x + length_pos_embed), device=x.device
@@ -502,6 +523,7 @@ class MaskedAutoencoderViT(nn.Module):
         length_pos_embeds = [length_pos_embed]
         ids = [mask]
         target_sizes = [x for x in self.target_size if x != max(self.target_size)]
+        # Add positional mask tokens for every remaining target scale.
         for d in target_sizes:
             d = d // p
             pos_emb = get_2d_sincos_pos_embed_with_resolution(
@@ -529,6 +551,7 @@ class MaskedAutoencoderViT(nn.Module):
                 torch.ones((length_pos_embed, length_pos_embed), device=x.device)
             )
 
+        # Allow every target scale to attend to the encoder but not to other scales.
         x = torch.cat(new_x, dim=1)
         atten_mask = torch.block_diag(*atten_mask)  # L X L
         atten_mask[:l_x] = 1
@@ -537,6 +560,7 @@ class MaskedAutoencoderViT(nn.Module):
         atten_mask[atten_mask == 1] = float("-inf")
         return x, length_pos_embeds, atten_mask, ids
 
+    # Measure masked reconstruction errors for low and high spatial frequencies.
     def forward_loss(self, imgs, pred, mask, target_dim, ids):
         """
         imgs: [N, 3, H, W]
@@ -547,6 +571,7 @@ class MaskedAutoencoderViT(nn.Module):
         dim1, dim2 = self.band_config  # 14,224
         pred_high, pred_low = pred
         n, _, _, _ = imgs.shape
+        # Construct the low-frequency target at the prediction size.
         if dim2 != 224:
             target_low = nn.functional.interpolate(
                 imgs, pred_low.shape[-2:], mode="area"
@@ -557,11 +582,13 @@ class MaskedAutoencoderViT(nn.Module):
                 pred_low.shape[-2:],
                 mode="area",
             )
+        # Subtract a smoothed image to isolate the high-frequency target.
         target_high = imgs - nn.functional.interpolate(
             nn.functional.interpolate(imgs, (dim1, dim1), mode="area"),
             pred_high.shape[-2:],
             mode="bilinear",
         )
+        # Resize the patch mask to each output before measuring reconstruction error.
         n, l_low = mask.shape
         l_low_dim = int(l_low**0.5)
         mask = mask.reshape(n, 1, l_low_dim, l_low_dim)
@@ -570,6 +597,7 @@ class MaskedAutoencoderViT(nn.Module):
         loss_l2 = mask_low * (target_low - pred_low) ** 2
         loss_l2 = loss_l2.sum() / (mask_low.sum() + 1e-9)
 
+        # Choose absolute or squared error for the high-frequency prediction.
         if self.use_l1_loss:
             loss_l1 = (
                 mask_high * torch.abs(target_high - pred_high) * self.l1_loss_weight
@@ -579,10 +607,12 @@ class MaskedAutoencoderViT(nn.Module):
         loss_l1 = loss_l1.sum() / (mask_high.sum() + 1e-9)
         return loss_l1 + loss_l2, 0, 1
 
+    # Update target resolutions and whether multiple scales are decoded.
     def set_target_size(self, target_size):
         self.target_size = target_size
         self.multiscale = len(target_size) > 1
 
+    # Run feature extraction or masked image reconstruction.
     def forward(
         self,
         imgs,
@@ -595,6 +625,7 @@ class MaskedAutoencoderViT(nn.Module):
     ):
         # images, targets: B X C X H0 X W0;  B X C X H1 X W1
         # input_res, target_res: []
+        # Optionally reduce source size and adjust the associated resolution metadata.
         if source_size is not None:
             input_size = imgs.shape[2]
             assert (
@@ -614,13 +645,16 @@ class MaskedAutoencoderViT(nn.Module):
                     imgs, (target_size_new, target_size_new), mode="area"
                 )  # downsample
                 target_res = target_res * (target_size / target_size_new)
+        # Replace input resolution metadata when scale information is disabled.
         if self.absolute_scale:
             input_res = torch.ones_like(input_res).to(input_res.device)
+        # Return the normalized encoder class token for downstream evaluation.
         if knn_feats:
             latent, mask, ids_restore, _ = self.forward_encoder(imgs, 0.0, input_res)
             latent = latent[:, 0, :]  # take cls token
             # latent = latent[:,1:].mean(1)
             return latent
+        # Encode masked images and reconstruct the requested target grid.
         if self.absolute_scale and target_res is not None:
             target_res = torch.ones_like(target_res).to(target_res.device)
         latent, mask, ids_restore, pos_embed_encoder = self.forward_encoder(
@@ -637,11 +671,13 @@ class MaskedAutoencoderViT(nn.Module):
             pos_embed_encoder=pos_embed_encoder,
             mask=mask,
         )  # [N_layers_decoder, L,N, p*p*3]
+        # Calculate reconstruction loss and package the output frequency bands.
         loss, mean, var = self.forward_loss(targets, pred, mask, target_dim, ids)
         pred = self.split_pred(target_dim, pred, mean, var)
         return (loss, pred, mask, mean, var, pos_embed_encoder, pos_embed_decoder, imgs)
 
 
+# Build the base encoder with 16-pixel patches.
 def mae_vit_base_patch16_dec512d8b(**kwargs):
     model = MaskedAutoencoderViT(
         patch_size=16,
@@ -658,6 +694,7 @@ def mae_vit_base_patch16_dec512d8b(**kwargs):
     return model
 
 
+# Build the large encoder used by the project experiments.
 def mae_vit_large_patch16_dec512d8b(**kwargs):
     model = MaskedAutoencoderViT(
         patch_size=16,
@@ -674,6 +711,7 @@ def mae_vit_large_patch16_dec512d8b(**kwargs):
     return model
 
 
+# Build the huge encoder with 14-pixel patches.
 def mae_vit_huge_patch14_dec512d8b(**kwargs):
     model = MaskedAutoencoderViT(
         patch_size=14,
@@ -690,7 +728,7 @@ def mae_vit_huge_patch14_dec512d8b(**kwargs):
     return model
 
 
-# set recommended archs
+# Expose convenient aliases for the recommended model architectures.
 mae_vit_base_patch16 = mae_vit_base_patch16_dec512d8b  # decoder: 512 dim, 8 blocks
 mae_vit_large_patch16 = mae_vit_large_patch16_dec512d8b  # decoder: 512 dim, 8 blocks
 mae_vit_huge_patch14 = mae_vit_huge_patch14_dec512d8b  # decoder: 512 dim, 8 blocks
