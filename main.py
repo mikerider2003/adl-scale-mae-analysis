@@ -1,43 +1,35 @@
 import argparse
 import logging
-from pathlib import Path
 
-import matplotlib.pyplot as plt
-import numpy as np
-import torch
+from src.config import Config
 
-from src.loaders import EuroSATLoader
+config = Config()
 
 
-def setup_loggin() -> logging.Logger:
-    """Log to the terminal and ``output/main.log``."""
-    output_dir = Path(__file__).parent / "output"
-    output_dir.mkdir(parents=True, exist_ok=True)
+def setup_logging() -> logging.Logger:
+    """Log to the terminal and ``output/logs/main.log``."""
+    config.logs_path.mkdir(parents=True, exist_ok=True)
 
     logging.basicConfig(
         level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(message)s",
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
         handlers=[
             logging.StreamHandler(),
-            logging.FileHandler(output_dir / "main.log", mode="w", encoding="utf-8"),
+            logging.FileHandler(config.logs_path / "main.log", mode="w", encoding="utf-8"),
         ],
         force=True,
     )
     return logging.getLogger(__name__)
 
 
-def main() -> None:
-    logger = setup_loggin()
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--data",
-        type=Path,
-        default=Path(__file__).parent / "data",
-        help="EuroSAT data directory (default: ./data)",
-    )
-    args = parser.parse_args()
+def load_data(logger: logging.Logger) -> None:
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import torch
 
-    dataset = EuroSATLoader(args.data)
+    from src.loaders import EuroSATLoader
+
+    dataset = EuroSATLoader(config.data_path)
 
     if torch.cuda.is_available():
         device = torch.device("cuda")
@@ -54,7 +46,27 @@ def main() -> None:
     plt.imshow(np.clip(rgb, 0, 1))
     plt.title(f"EuroSAT sample, label {sample['label'].item()}")
     plt.axis("off")
+    image_path = config.figures_path / "eurosat_sample.png"
+    image_path.parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(image_path)
+    logger.info("Saved sample visualization to %s", image_path)
     plt.show()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Scale-MAE project commands")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("load", help="Load and preview a EuroSAT sample")
+    commands.add_parser("visualize", help="Save EuroSAT class sample figures")
+    args = parser.parse_args()
+
+    logger = setup_logging()
+    if args.command == "visualize":
+        from vis.run import run_visualizations
+
+        run_visualizations(config)
+    elif args.command == "load":
+        load_data(logger)
 
 
 if __name__ == "__main__":

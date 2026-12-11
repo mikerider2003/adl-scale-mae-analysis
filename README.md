@@ -4,13 +4,21 @@ This project contains code for exploring and reproducing results from *Scale-MAE
 
 ## Loading EuroSAT data
 
-Run the loader to download EuroSAT into `data/eurosat` (or provide another data directory):
+The data and output paths are configured in `src/config.py`. Run the loader to download EuroSAT into the configured data directory:
 
 ```bash
-python main.py
+python main.py load
 ```
 
-The loader uses TorchGeo's EuroSAT training split, selects bands B04, B03, and B02 as RGB, and applies the authors' RGB conversion and normalization. Use `python main.py --data /path/to/data` to choose another location.
+The loader uses TorchGeo's EuroSAT training split, selects bands B04, B03, and B02 as RGB, and applies the authors' RGB conversion and normalization. Edit `DATA_PATH` in `src/config.py` to use another location.
+
+Create a labeled sample grid with:
+
+```bash
+python main.py visualize
+```
+
+Figures are saved under `output/figures/`; run logs are saved under `output/logs/`.
 
 ---
 

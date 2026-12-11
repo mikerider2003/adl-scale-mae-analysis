@@ -21,13 +21,11 @@ class EuroSATLoader(Dataset):
     ``(image_rgb - MEAN) / STD``, and the integer ``label``.
     """
 
-    def __init__(
-        self,
-        path: str | Path = Path(__file__).parents[2] / "data",
-    ) -> None:
-        path = Path(path).expanduser().resolve()
-        logging.getLogger(__name__).info(
-            "Loading EuroSAT from %s (downloads enabled if data is missing)", path
+    def __init__(self, path: str | Path) -> None:
+        path = Path(path).expanduser()
+        logging.getLogger(type(self).__name__).info(
+            "Loading EuroSAT from %s (downloads enabled if data is missing)",
+            path,
         )
         self.dataset = EuroSAT(
             root=str(path),

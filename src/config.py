@@ -1,0 +1,18 @@
+"""Project configuration. Edit these paths to point to different locations."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Config:
+    data_path: Path = Path("data")
+    output_path: Path = Path("output")
+
+    @property
+    def figures_path(self) -> Path:
+        return self.output_path / "figures"
+
+    @property
+    def logs_path(self) -> Path:
+        return self.output_path / "logs"
